@@ -1,0 +1,81 @@
+model_list:
+  # ===== 真实模型：GLM =====
+  - model_name: GadflyII/GLM-4.6V-NVFP4
+    litellm_params:
+      model: openai/GadflyII/GLM-4.6V-NVFP4
+      api_base: os.environ/VLLM_API_BASE
+      api_key: anything
+      timeout: 600
+
+  # ===== 真实模型：Qwen flash =====
+  - model_name: qwen3-code-flash
+    litellm_params:
+      model: openai/qwen3-code-flash
+      api_base: http://100.64.0.4:8080/v1
+      api_key: anything
+      timeout: 120
+
+  # ===== 关键：给 Claude Code / anthropic-proxy 用的"别名" =====
+  - model_name: claude-3-5-sonnet
+    litellm_params:
+      model: openai/GadflyII/GLM-4.6V-NVFP4
+      api_base: os.environ/VLLM_API_BASE
+      api_key: anything
+      timeout: 600
+      drop_params: true
+
+  - model_name: claude-haiku-4-5-20251001
+    litellm_params:
+      model: openai/qwen3-code-flash
+      api_base: http://100.64.0.4:8080/v1
+      api_key: anything
+      timeout: 120
+      drop_params: true
+
+  # ===== 真实模型：exo / GPT-OSS 120B (mac3+mac4 tensor) =====
+  - model_name: gpt-oss-120b-MXFP4-Q8
+    litellm_params:
+      model: openai/gpt-oss-120b-MXFP4-Q8
+      api_base: http://100.64.0.14:8000/v1
+      api_key: anything
+      timeout: 600
+      drop_params: true
+
+  - model_name: claude-3-7-sonnet
+    litellm_params:
+      model: openai/gpt-oss-120b-MXFP4-Q8
+      api_base: http://100.64.0.14:8000/v1
+      api_key: anything
+      timeout: 600
+      drop_params: true
+
+  # # ===== NVIDIA Integrate (NIM) 上的模型：给 Claude Code 用的别名 =====
+  # - model_name: cc-nim-minimax-m2.1
+  #   litellm_params:
+  #     model: minimax-m2.1
+  #     api_key: os.environ/NVIDIA_NIM_API_KEY
+  #     timeout: 600
+  #     drop_params: true
+
+  # - model_name: cc-nim-zai-glm4.7
+  #   litellm_params:
+  #     model: z-ai/glm4.7
+  #     api_key: os.environ/NVIDIA_NIM_API_KEY
+  #     timeout: 600
+  #     drop_params: true
+
+# 全局设置
+litellm_settings:
+  drop_params: true
+  # 设置模型信息，让 litellm 知道实际的 context window 限制
+  set_verbose: false
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+# 自定义模型的 context window 大小
+model_info:
+  - model_name: claude-3-5-sonnet
+    max_tokens: 131072
+    max_input_tokens: 130000
+  - model_name: claude-haiku-4-5-20251001
+    max_tokens: 131072
+    max_input_tokens: 130000
