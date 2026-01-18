@@ -1,8 +1,8 @@
-# IQuest-Coder 本地推理服务栈
-# 架构: Claude Code → LiteLLM (4000) → vLLM (8000)
+# IQuest-Coder Local Inference Stack
+# Architecture: Claude Code -> LiteLLM (4000) -> vLLM (8000)
 
 services:
-  # 1) tailscale sidecar：拿到稳定的 TS IP
+  # 1) Tailscale Sidecar: Get stable TS IP
   tailscale-gw:
     image: tailscale/tailscale:latest
     container_name: tailscale-gw
@@ -22,7 +22,7 @@ services:
     networks:
       - llmnet
 
-  # 2) vLLM：IQuest 40B 推理后端
+  # 2) vLLM: IQuest 40B Inference Backend
   iquest-40b-nvfp4:
     image: hotwa/vllm-iquest-40b:v0.13.0-6fb9c
     container_name: vllm-iquest-40b-nvfp4
@@ -68,8 +68,8 @@ services:
       retries: 240
       start_period: 600s
 
-  # 3) LiteLLM：Anthropic API 兼容层 + 路由
-  #    Claude Code 直接连接此服务，无需 anthropic-proxy
+  # 3) LiteLLM: Anthropic API Compatible Layer + Router
+  #    Claude Code connects directly, no anthropic-proxy needed
   litellm-router:
     image: docker.litellm.ai/berriai/litellm:main-stable
     container_name: litellm-router

@@ -1,7 +1,7 @@
 version: "3.9"
 
 services:
-  # 1) tailscale sidecar：拿到稳定的 TS IP
+  # 1) Tailscale Sidecar: Get stable TS IP
   tailscale-gw:
     image: tailscale/tailscale:latest
     container_name: tailscale-gw
@@ -11,7 +11,7 @@ services:
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=false
       - TS_EXTRA_ARGS=--login-server=${HEADSCALE_URL} --accept-dns=false
-      # 可选：打 tag（前提是 headscale ACL 允许）
+      # Optional: advertise tags (requires headscale ACL permission)
       # - TS_EXTRA_ARGS=--login-server=${HEADSCALE_URL} --advertise-tags=tag:llm --accept-dns=false
     volumes:
       - ./tailscale/state:/var/lib/tailscale
@@ -19,15 +19,15 @@ services:
       - /dev/net/tun:/dev/net/tun
     cap_add:
       - NET_ADMIN
-    # 重要：端口映射写在 tailscale 容器上（因为其它服务共享网络栈）
+    # Port mapping on tailscale container (other services share network stack)
     ports:
       - "4000:4000"   # litellm-router
-      - "18082:3000"  # anthropic-proxy (容器内 3000)
+      - "18082:3000"  # anthropic-proxy (container internal 3000)
     restart: unless-stopped
     networks:
       - llmnet
 
-  # 2) vLLM：IQuest 40B Thinking（64K + FP8 KV cache + 不并发）
+  # 2) vLLM: IQuest 40B Thinking (64K + FP8 KV cache + no concurrency)
   iquest-40b-thinking:
     build:
       context: .
@@ -77,7 +77,7 @@ services:
       retries: 240
       start_period: 600s
 
-  # 3) LiteLLM：共享 tailscale-gw 网络栈（所以它的 4000 会出现在 TS IP 上）
+  # 3) LiteLLM: Shares tailscale-gw network stack (port 4000 appears on TS IP)
   litellm-router:
     image: docker.litellm.ai/berriai/litellm:main-stable
     container_name: litellm-router
@@ -90,7 +90,7 @@ services:
       iquest-40b-thinking:
         condition: service_healthy
 
-  # 4) anthropic-proxy：共享 tailscale-gw 网络栈（3000 出现在 TS IP 上）
+  # 4) anthropic-proxy: Shares tailscale-gw network stack (port 3000 appears on TS IP)
   anthropic-proxy:
     image: hotwa/anthropic-proxy:latest
     build:

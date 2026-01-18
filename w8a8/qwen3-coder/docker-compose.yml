@@ -17,10 +17,10 @@ services:
       - HF_HOME=/root/.cache/huggingface
       - HUGGINGFACE_HUB_CACHE=/root/.cache/huggingface/hub
       - HUGGING_FACE_HUB_TOKEN=${HF_TOKEN:-}
-      # 只用两张卡（按需改成 0,1 或 1,2）
+      # Use only two GPUs (change to 0,1 or 1,2 as needed)
       - NVIDIA_VISIBLE_DEVICES=0,1
 
-    # 大上下文/长prompt更稳
+    # More stable for large context / long prompts
     shm_size: "32gb"
     ipc: host
 
@@ -40,7 +40,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              # compose 实际上还是靠 NVIDIA_VISIBLE_DEVICES 来限制
+              # compose still uses NVIDIA_VISIBLE_DEVICES to limit
               count: all
               capabilities: [gpu]
 

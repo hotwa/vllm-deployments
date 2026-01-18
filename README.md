@@ -66,7 +66,7 @@ Each deployment includes:
 ## Directory Structure
 
 ```
-vllm-release/
+vllm-deployments/
 ├── glm46v/                    # GLM-4.6V deployment
 │   ├── .env                   # Environment variables
 │   ├── .env.litellm          # LiteLLM-specific config

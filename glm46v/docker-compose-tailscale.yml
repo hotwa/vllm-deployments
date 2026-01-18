@@ -1,8 +1,8 @@
-# GLM-4.6V 本地推理服务栈 (Tailscale 版本)
-# 架构: Claude Code → Tailscale VPN → LiteLLM (4000) → vLLM (8000)
+# GLM-4.6V Local Inference Stack (Tailscale Version)
+# Architecture: Claude Code -> Tailscale VPN -> LiteLLM (4000) -> vLLM (8000)
 
 services:
-  # 1) tailscale sidecar：拿到稳定的 TS IP
+  # 1) Tailscale Sidecar: Get stable TS IP
   tailscale-gw:
     image: tailscale/tailscale:latest
     container_name: tailscale-gw
@@ -22,7 +22,7 @@ services:
     networks:
       - llmnet
 
-  # 2) vLLM：GLM-4.6V-NVFP4 推理后端
+  # 2) vLLM: GLM-4.6V-NVFP4 Inference Backend
   glm-4.6v-nvfp4:
     build:
       context: .
@@ -76,7 +76,7 @@ services:
       retries: 240
       start_period: 600s
 
-  # 3) LiteLLM：Anthropic API 兼容层 + 路由
+  # 3) LiteLLM: Anthropic API Compatible Layer + Router
   litellm-router:
     image: docker.litellm.ai/berriai/litellm:main-stable
     container_name: litellm-router
@@ -86,7 +86,7 @@ services:
     env_file:
       - ./.env.litellm
     environment:
-      # 在同一网络命名空间下，访问 vLLM 用 localhost
+      # Access vLLM via localhost in shared network namespace
       - VLLM_API_BASE=http://127.0.0.1:8000/v1
     command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
     restart: unless-stopped
