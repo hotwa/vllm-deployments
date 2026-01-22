@@ -1,0 +1,101 @@
+# GLM-4.7-Flash-NVFP4 本地推理服务栈 (Tailscale 版本)
+# 架构: Claude Code → Tailscale VPN → LiteLLM (4000) → vLLM (8000)
+# 模型: GadflyII/GLM-4.7-Flash-NVFP4 (Mixed Precision NVFP4)
+# 30B total, 3B active per token, 64 routed experts, 4 active, 1 shared expert
+
+services:
+  glm-4.7-flash-nvfp4:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hotwa/glm47-flash-nvfp4:nightly
+    container_name: glm-4.7-flash-nvfp4
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NCCL_P2P_DISABLE=0
+      - VLLM_USE_V1_DETACH_FOR_GRAPHS=1
+      - VLLM_USE_V1=1
+      - HUGGING_FACE_HUB_TOKEN=${HF_TOKEN:-}
+      - VLLM_USE_TRITON_FLASH_ATTN=0
+      - FLASHINFER_DISABLE_VERSION_CHECK=1
+      - HF_HUB_OFFLINE=1
+      - TRANSFORMERS_OFFLINE=1
+      - LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu
+      - FLASHINFER_SOURCE_DIR=/usr/local/lib/python3.12/dist-packages/flashinfer/data/csrc
+    volumes:
+      - ~/.cache:/root/.cache
+      - /usr/lib/wsl/lib/libcuda.so.1:/usr/lib/x86_64-linux-gnu/libcuda.so.1:ro
+      - /usr/lib/wsl/lib/libcuda.so.1:/usr/lib/x86_64-linux-gnu/libcuda.so:ro
+      # - /usr/lib/x86_64-linux-gnu/libcuda.so:/usr/lib/x86_64-linux-gnu/libcuda.so:ro
+    env_file:
+      - ./.env
+    entrypoint: /bin/bash
+    command:
+          - -c
+          - |
+            # 1. 环境路径修复
+            mkdir -p /usr/local/lib/python3.10/dist-packages/flashinfer/data/
+            ln -sf /usr/local/lib/python3.12/dist-packages/flashinfer/data/csrc /usr/local/lib/python3.10/dist-packages/flashinfer/data/csrc
+            
+            # 2. 清理 JIT 缓存 (注意：不要删除模型缓存，只删 flashinfer 编译缓存)
+            rm -rf /root/.cache/flashinfer/*
+
+            # 3. 启动服务 (使用环境变量或直接指定路径)
+            # 注意：因为设置了离线模式，确保模型路径正确指向了本地挂载的 snapshots 目录
+            python3 -m vllm.entrypoints.openai.api_server \
+              --model GadflyII/GLM-4.7-Flash-NVFP4 \
+              --trust-remote-code \
+              --dtype bfloat16 \
+              --kv-cache-dtype fp8 \
+              --max-model-len 131072 \
+              --gpu-memory-utilization 0.95 \
+              --tool-call-parser glm47 \
+              --reasoning-parser glm45 \
+              --enable-auto-tool-choice \
+              --attention-backend flashinfer \
+              --served-model-name glm-4.7-flash \
+              --host 0.0.0.0 \
+              --port 8000
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    shm_size: "16gb"
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/ping >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 240
+      start_period: 600s
+
+  litellm-router:
+    image: docker.litellm.ai/berriai/litellm:main-stable
+    container_name: litellm-router
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./litellm-config.yaml:/app/config.yaml:ro
+    env_file:
+      - ./.env.litellm
+    environment:
+      # 通过 Docker DNS 用容器名访问 vLLM
+      - VLLM_API_BASE=http://glm-4.7-flash-nvfp4:8000/v1
+      # 禁用 streaming logging（解决 vLLM Anthropic 兼容格式问题）
+      - LITELLM_DISABLE_STREAMING_LOGGING=true
+    command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
+    restart: unless-stopped
+    depends_on:
+      glm-4.7-flash-nvfp4:
+        condition: service_healthy
+
+networks:
+  llmnet:
+    driver: bridge
