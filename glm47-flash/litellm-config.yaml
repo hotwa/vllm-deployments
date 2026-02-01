@@ -1,38 +1,38 @@
-# =========================
-# LiteLLM Proxy Config for GLM-4.7-Flash-NVFP4
-# =========================
-
 general_settings:
   health_check_details: false
+  # 可保留禁用 passthrough（你不走 /anthropic 前缀的话无所谓）
+  disable_anthropic_experimental_pass_through: true
 
 litellm_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
-
-  # --- 全局可靠性配置 ---
-  num_retries: 2                      # 失败重试次数
-  request_timeout: 180                # 硬超时（秒）
-  allowed_fails: 2                    # 失败超过此阈值进入 cooldown
   drop_params: true
-  set_verbose: false
-
-  # 关闭 streaming 日志 & passthrough
   disable_streaming_logging: true
 
 router_settings:
-  routing_strategy: least-busy        # 使用 least-busy 策略更稳定
-  num_retries: 2                      # Router 层重试
-  timeout: 180                        # Router 超时（秒）
+  routing_strategy: least-busy
+  num_retries: 2
+  timeout: 180
 
 model_list:
-  - model_name: glm-4.7-flash  # 这是给用户（curl）调用的名字
+  # 让 Claude Code 的“官方模型名”直接命中
+  - model_name: claude-3-5-sonnet
     litellm_params:
-      model: openai/glm-4.7-flash  # 关键修改：必须匹配 vLLM 内部的 ID
-      api_base: http://glm-4.7-flash-nvfp4:8000/v1
+      model: openai/glm-4.7-flash
+      api_base: http://glmserver:8000/v1
       api_key: anything
       timeout: 600
       drop_params: true
     model_info:
-      # 注意：你 vLLM 设置的是 16384，这里建议同步修改，防止 LiteLLM 发送超长请求导致 vLLM 崩溃
-      max_tokens: 16384
-      max_input_tokens: 15000
-      health_check_timeout: 10
+      max_input_tokens: 120000
+      max_tokens: 131072
+
+  # - model_name: claude-3-5-haiku
+  #   litellm_params:
+  #     model: openai/glm-4.7-flash
+  #     api_base: http://glmserver:8080/v1
+  #     api_key: anything
+  #     timeout: 180
+  #     drop_params: true
+  #   model_info:
+  #     max_input_tokens: 131072
+  #     max_tokens: 202752

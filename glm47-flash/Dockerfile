@@ -1,41 +1,43 @@
-# ---- stage 1: 提供 CUDA 12.9 Dev Headers ----
-FROM nvidia/cuda:12.9.0-devel-ubuntu22.04 AS cuda_devel
+# syntax=docker/dockerfile:1.7
+ARG CUDA_IMAGE=nvidia/cuda:12.8.0-devel-ubuntu22.04
+FROM ${CUDA_IMAGE}
 
-# ---- stage 2: 基于官方 vllm 构建 ----
-FROM vllm/vllm-openai:nightly-b4f64e5b02a949c8856c9f81990b77ca56296cdc
+SHELL ["/bin/bash", "-lc"]
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH"
 
-# 1) 拷贝缺失的头文件和库文件
-# 复制所有 CUDA 开发头文件（编译需要完整的头文件）
-COPY --from=cuda_devel /usr/local/cuda/include/ /usr/local/cuda/include/
-COPY --from=cuda_devel /usr/local/cuda/targets/x86_64-linux/include/ /usr/local/cuda/targets/x86_64-linux/include/
-# 复制编译所需的库文件
-COPY --from=cuda_devel /usr/local/cuda/lib64/libnvrtc* /usr/local/cuda/lib64/
-COPY --from=cuda_devel /usr/local/cuda/lib64/libcudart* /usr/local/cuda/lib64/
-COPY --from=cuda_devel /usr/local/cuda/lib64/libcusparse* /usr/local/cuda/lib64/
+ARG TORCH_CUDA_INDEX=https://download.pytorch.org/whl/cu128
+ARG TORCH_VER=2.9.1+cu128
 
-# 2) 安装编译所需的系统依赖
+# 生产建议：别锁 5.0rc3；GLM-4.7 许多场景需要 transformers git/main（你如果坚持 rc3 也行）
+ARG TRANSFORMERS_VER=5.0.0rc3
+
+ARG VLLM_VER=0.15.0
+ARG FLASHINFER_VER=0.6.2
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git build-essential ninja-build python3-dev \
-    && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir cmake>=3.26
+    python3 python3-venv python3-pip python3-dev \
+    build-essential git curl ca-certificates \
+    cmake ninja-build pkg-config \
+    ripgrep \
+    libxcb1 libx11-6 libxext6 libxrender1 libglib2.0-0 libgl1 \
+    && rm -rf /var/lib/apt/lists/*
 
-# 3) 卸载预装的 vllm，准备从 Gadflyii 源码重新编译
-RUN pip uninstall -y vllm
+RUN python3 -m venv /opt/venv && \
+    pip install -U pip setuptools wheel packaging && \
+    pip install -U "vllm==${VLLM_VER}" && \
+    pip install -U \
+      "flashinfer-python==${FLASHINFER_VER}" \
+      "flashinfer-cubin==${FLASHINFER_VER}"  && \
+    pip install -U --pre "transformers==${TRANSFORMERS_VER}" && \
+    rm -rf /root/.cache/flashinfer && \
+    rm -rf /root/.cache/vllm && \
+    rm -rf /root/.cache/torch_extensions && \
+    rm -rf /tmp/torchinductor_root* /tmp/torchinductor_* 2>/dev/null || true
 
-ENV MAX_JOBS=64
-ENV TORCH_CUDA_ARCH_LIST="12.0"
-ENV VLLM_INSTALL_PUNT_CUDNN=1
-# 4) 关键步骤：克隆并编译 Gadflyii 的 vLLM 分支
-# 注意：VLLM_TARGET_DEVICE=cuda 是必须的，同时为了 5090 建议指定 TORCH_CUDA_ARCH_LIST
-RUN git clone --depth 1 -b main https://github.com/Gadflyii/vllm.git /opt/vllm-source && \
-    cd /opt/vllm-source && \
-    pip install -e . --no-build-isolation
 
-RUN pip install --no-cache-dir -U git+https://github.com/huggingface/transformers.git \
-    huggingface_hub tokenizers accelerate tiktoken
-
-# 6) 设置运行时环境变量
-ENV NCCL_P2P_DISABLE=0
-ENV NCCL_IB_DISABLE=1
-ENV FLASHINFER_DISABLE_VERSION_CHECK=1
-ENV VLLM_USE_V1=1
+CMD ["bash"]
